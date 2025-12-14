@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Web Browser Based File Encryption / Decryption</title>
+  <style>
+    [hidden] { display: none !important; }
+    body {
+      font-family: Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      font-size: 11pt;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 8px 0;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      > .tab-label {
+        padding: 10px 14px;
+        border: 1px solid #d0d0d0;
+        background: #f5f5f5;
+        cursor: pointer;
+        border-radius: 4px 4px 0 0;
+        margin: 12px 6px -1px 0;
+        display: inline-block;
+        order: 1;
+        position: relative;
+        > input[type="radio"] {
+          position: absolute;
+          opacity: 0;
+          pointer-events: none;
+        }
+      }
+      > .tab-label:has(> input:checked) {
+        background: #fff;
+        border-color: #b0b0b0;
+        border-bottom-color: transparent;
+        z-index: 1;
+      }
+      > .tab-content {
+        display: none;
+        order: 2;
+        width: 100%;
+      }
+      > .tab-label:has(> input:checked) + .tab-content { display: block; }
+    }
+    section {
+      background: #fff;
+      border: 1px solid #e1e1e1;
+      border-radius: 6px;
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
+      padding: 16px 18px;
+      margin-top: 0;
+      margin-bottom: 16px;
+      display: none;
+    }
+    label {
+      font-weight: 600;
+    }
+    input[name$="State"], input[name="state"] {
+      display: none;
+    }
+    .field {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .form-flow form {
+      display: grid;
+      grid-template-columns: 160px 1fr;
+      gap: 10px 12px;
+      align-items: center;
+    }
+    .form-flow form .full-row { grid-column: 1 / -1; }
+    .form-panel, .success-panel { display: none; }
+    .form-flow:has(input[value="form"]:checked) .form-panel { display: contents; }
+    .form-flow:has(input[value="success"]:checked) .success-panel { display: contents; }
+    input[type="password"] {
+      padding: 6px 8px;
+      font-size: 1rem;
+      flex: 1 1 240px;
+    }
+    textarea {
+      flex: 1 1 240px;
+      padding: 6px 8px;
+      font-size: 1rem;
+    }
+    button {
+      padding: 7px 11px;
+      border: 1px solid #b0b0b0;
+      border-radius: 4px;
+      background: #f3f6fb;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    }
+    button:hover:not(:disabled) { background: #e7effb; border-color: #98b7ec; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .align-start { justify-content: flex-start; }
+    .push-right { margin-left: auto; }
+    .success-note { color: green; grid-column: 2; }
+    file-dropzone {
+      display: block;
+      box-sizing: border-box;
+      border: 2px dashed gray;
+      border-radius: 6px;
+      padding: 16px;
+      text-align: center;
+      margin: 10px 0;
+      background: #f9f9f9;
+      width: 100%;
+      max-width: 100%;
+    }
+    .status { margin-top: 4px; }
+    .button-row { grid-column: 2; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div>
+      <h1>Browser-Based Encryption / Decryption</h1>
+      <p>Encrypt and decrypt files without sending any data over the network</p>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <label class="tab-label"><input type="radio" name="tab" checked>About</label>
+    <section class="tab-content">
+      <h3>Usage</h3>
+      <p>
+      Use this web page to encrypt a file using a password, then use the same password later to decrypt the file.<br>
+      <strong>If you lose or forget the password, the file cannot be recovered!</strong>
+      </p>
+
+      <h3>Operation and privacy</h3>
+      <p>
+      This page uses javascript running within your web browser to encrypt and decrypt files client-side, in-browser.
+      This page makes no network connections during this process, to ensure that your files and keys never leave the web browser during the process.
+      This can be independently verified by reviewing the source code for this page, or by monitoring your web browser's <a href=https://developer.mozilla.org/en-US/docs/Tools/Network_Monitor>networking activity</a> during operation of this page.
+      </p>
+
+      <h3>Cryptography</h3>
+      <p>
+      All client-side cryptography is implemented using the <a href='https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API'>Web Crypto API</a>.
+      Files are encrypted using AES-CBC 256-bit symmetric encryption. The encryption key is derived from the password and a random salt using PBKDF2 derivation with 10000 iterations of SHA256 hashing.
+      </p>
+
+      <h3>Compatibility with openssl</h3>
+      <p>
+      The encryption used by this page is compatible with <a href='https://www.openssl.org/docs/man1.1.1/man1/openssl-enc.html'>openssl</a>.<br>
+      <br>
+      Files encrypted using this page can be decrypted using openssl using the following command:<br>
+      <code>openssl aes-256-cbc -d -salt -pbkdf2 -iter 10000 -in <i>encryptedfilename</i> -out <i>decryptedfilename</i></code><br>
+      <br>
+      Files encrypted using the following openssl command can be decrypted using this page:<br>
+      <code>openssl aes-256-cbc -e -salt -pbkdf2 -iter 10000 -in <i>decryptedfilename</i> -out <i>encryptedfilename</i></code><br>
+      <br>
+      To encrypt text (rather than a file) with openssl so this page can decrypt it, you can run:<br>
+      <code>echo -n "<i>your text here</i>" | openssl aes-256-cbc -e -salt -pbkdf2 -iter 10000 -base64</code><br>
+      <br>
+      To decrypt a encrypted text string (from this page or the command above) with openssl:<br>
+      <code>echo "<i>encrypted text here</i>" | openssl aes-256-cbc -d -salt -pbkdf2 -iter 10000 -base64</code><br>
+      </p>
+
+      <h3>Running this page offline</h3>
+      <p>
+      This web page is self-contained. The page does not require any supporting files; all javascript and css for this page is contained in the source code of this page.
+      To run this page locally on your system offline, simply save this page to your system as a .html file, then open the file from your system in your web browser (optionally with networking disabled).
+      </p>
+
+      <h3>License</h3>
+      <p>
+      This project is licensed under the <a href='https://www.gnu.org/licenses/gpl-3.0.en.html'>GPL-3.0</a> open source license.
+      </p>
+    </section>
+
+    <label class="tab-label"><input type="radio" name="tab">Encrypt Text</label>
+    <section class="tab-content form-flow">
+      <form data-controller="EncryptText">
+        <input type="radio" name="state" value="form" checked>
+        <input type="radio" name="state" value="success">
+        <div class="form-panel">
+          <label>Plaintext</label>
+          <textarea name="plaintext" rows="4" required></textarea>
+          <label>Password</label>
+          <input name="password" type="password" required>
+          <label>Password (retype)</label>
+          <input name="passwordConfirm" type="password" required>
+          <span></span>
+          <div class="button-row">
+            <button type="submit">🔐 Encrypt Text</button>
+            <span class="status" data-target="status"></span>
+          </div>
+        </div>
+
+        <div class="success-panel">
+          <label>Encrypted</label>
+          <textarea rows="3" readonly data-target="output"></textarea>
+          <div class="full-row success-note">✅ Copied to clipboard</div>
+          <div class="button-row align-start">
+            <button type="button" data-target="copyEncryptedButton" data-action="click->onCopyClick:prevent">📋 Copy to clipboard again</button>
+            <button type="reset" class="push-right">🔁 Reset</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <label class="tab-label"><input type="radio" name="tab">Decrypt Text</label>
+    <section class="tab-content form-flow">
+      <form data-controller="DecryptText">
+        <input type="radio" name="state" value="form" checked>
+        <input type="radio" name="state" value="success">
+        <div class="form-panel">
+          <label>Encrypted</label>
+          <textarea name="ciphertext" rows="4" required></textarea>
+          <label>Password</label>
+          <input name="password" type="password" required>
+          <span></span>
+          <div class="button-row">
+            <button type="submit">🔓 Decrypt Text</button>
+            <span class="status" data-target="status"></span>
+          </div>
+        </div>
+
+        <div class="success-panel">
+          <label>Plaintext</label>
+          <textarea rows="4" readonly data-target="output"></textarea>
+          <div class="full-row success-note">✅ Copied to clipboard</div>
+          <div class="button-row align-start">
+            <button type="button" data-target="copyButton" data-action="click->onCopyClick:prevent">📋 Copy to clipboard again</button>
+            <button type="reset" class="push-right">🔁 Reset</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <label class="tab-label"><input type="radio" name="tab">Encrypt File</label>
+    <section class="tab-content form-flow">
+      <form data-controller="EncryptFile">
+        <input type="radio" name="state" value="form" checked>
+        <input type="radio" name="state" value="success">
+        <div class="form-panel">
+          <label>File to encrypt</label>
+          <file-dropzone data-target="dropzone" data-action="file-selected->onFileSelected">
+            <p>Drag and drop the file here, or click to choose it.</p>
+            <p><span class="filename" data-target="filename"></span></p>
+            <input type="file" name="file" hidden data-target="fileInput">
+          </file-dropzone>
+
+          <label>Password</label>
+          <input name="password" type="password" required>
+
+          <label>Password (retype)</label>
+          <input name="passwordConfirm" type="password" required>
+
+          <span></span>
+          <div class="button-row">
+            <button type="submit">🔐 Encrypt File</button>
+            <span class="status" data-target="status"></span>
+          </div>
+        </div>
+
+        <div class="success-panel">
+          <div class="full-row success-note">✅ File downloaded</div>
+          <div class="button-row align-start">
+            <a data-target="downloadLink"><button>💾 Download Encrypted File</button></a>
+            <button type="reset" class="push-right">🔁 Reset</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <label class="tab-label"><input type="radio" name="tab">Decrypt File</label>
+    <section class="tab-content form-flow">
+      <form data-controller="DecryptFile">
+        <input type="radio" name="state" value="form" checked>
+        <input type="radio" name="state" value="success">
+        <div class="form-panel">
+          <label>Encrypted file</label>
+          <file-dropzone data-target="dropzone" data-action="file-selected->onFileSelected">
+            <p>Drag and drop the file here, or click to choose it.</p>
+            <p><span class="filename" data-target="filename"></span></p>
+            <input type="file" hidden data-target="fileInput">
+          </file-dropzone>
+
+          <label>Password</label>
+          <input name="password" type="password" required>
+
+          <span></span>
+          <div class="button-row">
+            <button type="submit" disabled>🔓 Decrypt File</button>
+            <span class="status" data-target="status"></span>
+          </div>
+        </div>
+
+        <div class="success-panel">
+          <div class="full-row success-note">✅ File downloaded</div>
+          <div class="button-row align-start">
+            <a data-target="downloadLink"><button>💾 Download Decrypted File</button></a>
+            <button type="reset" class="push-right">🔁 Reset</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </div>
+  <script>
+  class CryptoUtils {
+    async encryptTextToBase64(text, password) {
+      const plainBytes = this.#encodeText(text)
+      const saltedBytes = await this.#encryptWithSalt(plainBytes, password)
+      return this.#bytesToBase64(saltedBytes)
+    }
+
+    async decryptBase64ToText(cipherText, password) {
+      const saltedBytes = this.#base64ToBytes(cipherText)
+      const plainBytes = await this.#decryptBytes(saltedBytes, password)
+      return this.#decodeText(plainBytes)
+    }
+
+    async encryptFileHandle(fileHandle, password) {
+      const plainBuffer = await fileUtils.readFile(fileHandle)
+      const plainBytes = new Uint8Array(plainBuffer)
+      const saltedBytes = await this.#encryptWithSalt(plainBytes, password)
+      return new Blob([saltedBytes], { type: "application/octet-stream" })
+    }
+
+    async decryptFileHandle(fileHandle, password) {
+      const cipherBuffer = await fileUtils.readFile(fileHandle)
+      const cipherBytes = new Uint8Array(cipherBuffer)
+      const plainBytes = await this.#decryptBytes(cipherBytes, password)
+      return new Blob([plainBytes], { type: "application/octet-stream" })
+    }
+
+    #saltHeader = "Salted__"
+
+    #bytesToBase64(bytes) {
+      let binary = ""
+      for (let index = 0; index < bytes.length; index++) {
+        binary += String.fromCharCode(bytes[index])
+      }
+      return btoa(binary)
+    }
+
+    #base64ToBytes(str) {
+      const cleaned = str.trim()
+      const binary = atob(cleaned)
+      const bytes = new Uint8Array(binary.length)
+      for (let index = 0; index < binary.length; index++) {
+        bytes[index] = binary.charCodeAt(index)
+      }
+      return bytes
+    }
+
+    #encodeText(text) {
+      return new TextEncoder().encode(text)
+    }
+
+    #decodeText(bytes) {
+      return new TextDecoder().decode(bytes)
+    }
+
+    async #deriveKeyAndIv(passphraseBytes, salt) {
+      const passphraseKey = await window.crypto.subtle.importKey("raw", passphraseBytes, { name: "PBKDF2" }, false, ["deriveBits"])
+      const derivedBytes = await window.crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations: 10000, hash: "SHA-256" },
+        passphraseKey,
+        384
+      )
+      const pbkdf2Bytes = new Uint8Array(derivedBytes)
+      return { keyBytes: pbkdf2Bytes.slice(0, 32), ivBytes: pbkdf2Bytes.slice(32) }
+    }
+
+    async #encryptBytes(plainBytes, password) {
+      const passphraseBytes = this.#encodeText(password)
+      const salt = window.crypto.getRandomValues(new Uint8Array(8))
+      const { keyBytes, ivBytes } = await this.#deriveKeyAndIv(passphraseBytes, salt)
+      const key = await window.crypto.subtle.importKey("raw", keyBytes, { name: "AES-CBC", length: 256 }, false, ["encrypt"])
+      const cipherBuffer = await window.crypto.subtle.encrypt({ name: "AES-CBC", iv: ivBytes }, key, plainBytes)
+      return { cipherBuffer, salt }
+    }
+
+    #buildSaltedPayload(cipherBuffer, salt) {
+      const cipherBytes = new Uint8Array(cipherBuffer)
+      const headerBytes = this.#encodeText(this.#saltHeader)
+      const resultBytes = new Uint8Array(cipherBytes.length + 16)
+      resultBytes.set(headerBytes)
+      resultBytes.set(salt, 8)
+      resultBytes.set(cipherBytes, 16)
+      return resultBytes
+    }
+
+    async #encryptWithSalt(plainBytes, password) {
+      const { cipherBuffer, salt } = await this.#encryptBytes(plainBytes, password)
+      return this.#buildSaltedPayload(cipherBuffer, salt)
+    }
+
+    async #decryptBytes(saltedBytes, password) {
+      if (saltedBytes.length < 16) {
+        throw new Error("Invalid encrypted payload")
+      }
+      const header = this.#decodeText(saltedBytes.slice(0, 8))
+      if (header !== this.#saltHeader) {
+        throw new Error("Missing salt header")
+      }
+      const salt = saltedBytes.slice(8, 16)
+      const cipherBody = saltedBytes.slice(16)
+      const passphraseBytes = this.#encodeText(password)
+      const { keyBytes, ivBytes } = await this.#deriveKeyAndIv(passphraseBytes, salt)
+      const key = await window.crypto.subtle.importKey("raw", keyBytes, { name: "AES-CBC", length: 256 }, false, ["decrypt"])
+      const plainBuffer = await window.crypto.subtle.decrypt({ name: "AES-CBC", iv: ivBytes }, key, cipherBody)
+      return new Uint8Array(plainBuffer)
+    }
+  }
+
+  class FileUtils {
+    async readFile(file) {
+      return new Promise((resolve, reject) => {
+        const fileReader = new FileReader()
+        fileReader.onload = () => resolve(fileReader.result)
+        fileReader.onerror = reject
+        fileReader.readAsArrayBuffer(file)
+      })
+    }
+
+    formatFileSize(file) {
+      const sizes = ["Bytes", "KB", "MB", "GB", "TB"]
+      const bytes = file.size
+      const sizeIndex = bytes ? Math.floor(Math.log(bytes) / Math.log(1024)) : 0
+      const label = sizeIndex === 0 ? `${bytes} ${sizes[sizeIndex]}` : `${(bytes / Math.pow(1024, sizeIndex)).toFixed(2)} ${sizes[sizeIndex]}`
+      return `${file.name} (${label})`
+    }
+  }
+
+  const cryptoUtils = new CryptoUtils()
+  const fileUtils = new FileUtils()
+
+  class FileDropzone extends HTMLElement {
+    connectedCallback() {
+      this.fileInput = this.querySelector('input[type="file"]')
+      this.attachListeners()
+    }
+
+    attachListeners() {
+      this.addEventListener("click", () => this.fileInput.click())
+      this.addEventListener("dragover", (event) => event.preventDefault())
+      this.addEventListener("dragend", (event) => this.#clearDragData(event))
+      this.addEventListener("drop", (event) => {
+        event.preventDefault()
+        const file = this.#extractFile(event)
+        if (file) {
+          this.#emitFile(file)
+        }
+        this.#clearDragData(event)
+      })
+      this.fileInput.addEventListener("change", (event) => {
+        const [file] = event.target.files
+        if (file) {
+          this.#emitFile(file)
+        }
+      })
+    }
+
+    #clearDragData(event) {
+      const dataTransfer = event.dataTransfer
+      if (dataTransfer.items) {
+        for (let index = 0; index < dataTransfer.items.length; index++) {
+          dataTransfer.items.remove(index)
+        }
+      } else {
+        dataTransfer.clearData()
+      }
+    }
+
+    #extractFile(event) {
+      const dataTransfer = event.dataTransfer
+      if (dataTransfer.items.length) {
+        const item = dataTransfer.items[0]
+        if (item.kind === "file") {
+          return item.getAsFile()
+        }
+      } else if (dataTransfer.files.length) {
+        return dataTransfer.files[0]
+      }
+      return null
+    }
+
+    #emitFile(file) {
+      this.dispatchEvent(new CustomEvent("file-selected", { detail: { file }, bubbles: true }))
+    }
+  }
+
+  customElements.define("file-dropzone", FileDropzone)
+
+  class FormController {
+    static init() {
+      document.querySelectorAll("[data-controller]").forEach(element => {
+        const controllerName = element.dataset.controller
+        const ControllerClass = window[`${controllerName}Controller`]
+        new ControllerClass(element)
+      })
+    }
+
+    constructor(formElement) {
+      this.form = formElement
+      this.assignTargets()
+      this.formState = this.form.querySelector('[name="state"][value="form"]')
+      this.successState = this.form.querySelector('[name="state"][value="success"]')
+      this.submitButtonTarget = this.form.querySelector('button[type="submit"]')
+      this.attachCoreListeners()
+      this.connect()
+      this.attachActions()
+      this.onInput()
+    }
+
+    assignTargets() {
+      this.form.querySelectorAll("[data-target]").forEach((element) => {
+        const key = `${element.dataset.target}Target`
+        this[key] = element
+      })
+    }
+
+    attachActions() {
+      this.form.querySelectorAll("[data-action]").forEach((element) => {
+        const actions = element.dataset.action.split(" ").filter(Boolean)
+        actions.forEach((action) => {
+          const [eventName, handlerPart] = action.split("->")
+          const [handlerName, modifier] = handlerPart.split(":")
+          element.addEventListener(eventName, (event) => {
+            if (modifier === "prevent") {
+              event.preventDefault()
+            }
+            this[handlerName](event)
+          })
+        })
+      })
+    }
+
+    attachCoreListeners() {
+      this.form.addEventListener("input", () => this.onInput())
+      this.form.addEventListener("submit", (event) => {
+        event.preventDefault()
+        this.onSubmit()
+      })
+      this.form.addEventListener("reset", () => {
+        window.setTimeout(() => {
+          this.clearStatus()
+          this.submitButtonTarget.disabled = true
+          this.showForm()
+          this.onReset()
+        }, 0)
+      })
+    }
+
+    setStatus(message = "", color = "") {
+      this.statusTarget.textContent = message
+      this.statusTarget.style.color = color
+    }
+
+    clearStatus() {
+      this.setStatus("", "")
+    }
+
+    showForm() {
+      this.formState.checked = true
+    }
+
+    showSuccess() {
+      this.successState.checked = true
+    }
+
+    copyOutput() {
+      const text = this.outputTarget.value
+      return navigator.clipboard.writeText(text)
+    }
+
+    clearDownloadLink() {
+      this.downloadLinkTarget.removeAttribute("href")
+      this.downloadLinkTarget.removeAttribute("download")
+    }
+
+    setDownload(blob, filename) {
+      const blobUrl = URL.createObjectURL(blob)
+      this.downloadLinkTarget.href = blobUrl
+      this.downloadLinkTarget.download = filename
+    }
+
+    onInput() {}
+    async onSubmit() {}
+    onReset() {}
+  }
+
+  window.EncryptTextController = class extends FormController {
+    connect() {
+      this.plaintextTarget = this.form.elements.plaintext
+      this.passwordTarget = this.form.elements.password
+      this.passwordConfirmTarget = this.form.elements.passwordConfirm
+    }
+
+    onInput() {
+      this.passwordConfirmTarget.setCustomValidity(this.passwordTarget.value === this.passwordConfirmTarget.value ? "" : "Passwords must match")
+      this.submitButtonTarget.disabled = !this.form.checkValidity()
+    }
+
+    async onSubmit() {
+      this.submitButtonTarget.disabled = true
+      this.clearStatus()
+      try {
+        const encoded = await cryptoUtils.encryptTextToBase64(this.plaintextTarget.value, this.passwordTarget.value)
+        this.outputTarget.value = encoded
+        this.showSuccess()
+        await navigator.clipboard.writeText(encoded)
+      } catch (error) {
+        console.error(error)
+        this.setStatus("Error encrypting text.", "red")
+      }
+      this.submitButtonTarget.disabled = false
+    }
+
+    onCopyClick(event) {
+      event.preventDefault()
+      this.copyOutput()
+    }
+  }
+
+  window.DecryptTextController = class extends FormController {
+    connect() {
+      this.ciphertextTarget = this.form.elements.ciphertext
+      this.passwordTarget = this.form.elements.password
+    }
+
+    onInput() {
+      this.submitButtonTarget.disabled = !this.form.checkValidity()
+    }
+
+    async onSubmit() {
+      this.submitButtonTarget.disabled = true
+      this.clearStatus()
+      try {
+        const decoded = await cryptoUtils.decryptBase64ToText(this.ciphertextTarget.value, this.passwordTarget.value)
+        this.outputTarget.value = decoded
+        this.showSuccess()
+        await navigator.clipboard.writeText(decoded)
+      } catch (error) {
+        console.error(error)
+        this.setStatus("Error decrypting text. Password may be incorrect.", "red")
+      }
+      this.submitButtonTarget.disabled = false
+    }
+
+    onCopyClick(event) {
+      event.preventDefault()
+      this.copyOutput()
+    }
+  }
+
+  window.EncryptFileController = class extends FormController {
+    connect() {
+      this.fileHandle = null
+      this.passwordTarget = this.form.elements.password
+      this.passwordConfirmTarget = this.form.elements.passwordConfirm
+    }
+
+    setFile(file) {
+      this.fileHandle = file
+      this.filenameTarget.textContent = fileUtils.formatFileSize(file)
+      this.onInput()
+    }
+
+    onInput() {
+      this.passwordConfirmTarget.setCustomValidity(this.passwordTarget.value === this.passwordConfirmTarget.value ? "" : "Passwords must match")
+      this.submitButtonTarget.disabled = !(this.fileHandle && this.form.checkValidity())
+    }
+
+    async onSubmit() {
+      this.submitButtonTarget.disabled = true
+      this.clearStatus()
+      if (!this.fileHandle) {
+        this.setStatus("Select a file to encrypt.", "red")
+        this.submitButtonTarget.disabled = false
+        return
+      }
+      try {
+        const blob = await cryptoUtils.encryptFileHandle(this.fileHandle, this.passwordTarget.value)
+        this.setDownload(blob, `${this.fileHandle.name}.enc`)
+        this.showSuccess()
+        this.downloadLinkTarget.click()
+      } catch (error) {
+        console.error(error)
+        this.setStatus("Error encrypting file.", "red")
+      }
+      this.submitButtonTarget.disabled = false
+    }
+
+    onReset() {
+      this.fileHandle = null
+      this.filenameTarget.textContent = ""
+      this.clearDownloadLink()
+    }
+
+    onFileSelected(event) {
+      this.setFile(event.detail.file)
+    }
+  }
+
+  window.DecryptFileController = class extends FormController {
+    connect() {
+      this.fileHandle = null
+      this.passwordTarget = this.form.elements.password
+    }
+
+    setFile(file) {
+      this.fileHandle = file
+      this.filenameTarget.textContent = fileUtils.formatFileSize(file)
+      this.onInput()
+    }
+
+    onInput() {
+      this.submitButtonTarget.disabled = !(this.fileHandle && this.form.checkValidity())
+    }
+
+    async onSubmit() {
+      this.submitButtonTarget.disabled = true
+      this.clearStatus()
+      if (!this.fileHandle) {
+        this.setStatus("Select a file to decrypt.", "red")
+        this.submitButtonTarget.disabled = false
+        return
+      }
+      try {
+        const blob = await cryptoUtils.decryptFileHandle(this.fileHandle, this.passwordTarget.value)
+        const baseName = this.fileHandle.name.replace(/\.enc$/i, "") || this.fileHandle.name
+        this.setDownload(blob, `${baseName}.dec`)
+        this.showSuccess()
+        this.downloadLinkTarget.click()
+      } catch (error) {
+        console.error(error)
+        this.setStatus("Error decrypting file. Password may be incorrect.", "red")
+      }
+      this.submitButtonTarget.disabled = false
+    }
+
+    onReset() {
+      this.fileHandle = null
+      this.filenameTarget.textContent = ""
+      this.clearDownloadLink()
+    }
+
+    onFileSelected(event) {
+      this.setFile(event.detail.file)
+    }
+  }
+
+  FormController.init()
+  </script>
+</body>
+</html>
